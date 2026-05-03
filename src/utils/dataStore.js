@@ -2,7 +2,7 @@ import {
   collection, doc, getDocs, setDoc, addDoc, 
   deleteDoc, getDoc, onSnapshot, updateDoc 
 } from 'firebase/firestore';
-import { db } from './firebase';
+import { db, firebaseEnabled } from './firebase';
 
 // --- Default data ---
 const defaultGallery = [
@@ -35,7 +35,16 @@ const defaultPricing = {
   }
 };
 
-// --- Helper to seed initial data ---
+// --- LocalStorage helpers (fallback) ---
+const LS_KEYS = {
+  GALLERY: 'nsvm_gallery', SERVICES: 'nsvm_services',
+  TESTIMONIALS: 'nsvm_testimonials', LEADS: 'nsvm_leads',
+  AUTH: 'nsvm_auth', PRICING: 'nsvm_pricing'
+};
+const getLS = (key, def) => { try { const d = localStorage.getItem(key); return d ? JSON.parse(d) : def; } catch { return def; } };
+const setLS = (key, val) => { try { localStorage.setItem(key, JSON.stringify(val)); } catch {} };
+
+// --- Firebase seed helpers ---
 const seedCollection = async (collectionName, defaultItems) => {
   const ref = collection(db, collectionName);
   const snap = await getDocs(ref);
@@ -49,105 +58,148 @@ const seedCollection = async (collectionName, defaultItems) => {
 const seedDocument = async (collectionName, docId, defaultData) => {
   const ref = doc(db, collectionName, docId);
   const snap = await getDoc(ref);
-  if (!snap.exists()) {
-    await setDoc(ref, defaultData);
-  }
+  if (!snap.exists()) await setDoc(ref, defaultData);
 };
 
-// --- Auth (still localStorage-based for simplicity) ---
+// --- Auth ---
 const AUTH_KEY = 'nsvm_auth';
 
 export const dataStore = {
 
   // --- GALLERY ---
-  initGallery: () => seedCollection('gallery', defaultGallery),
+  initGallery: () => firebaseEnabled ? seedCollection('gallery', defaultGallery) : Promise.resolve(),
   getGallery: (callback) => {
-    return onSnapshot(collection(db, 'gallery'), (snap) => {
-      const items = snap.docs.map(d => ({ ...d.data(), id: d.id }));
-      items.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
-      callback(items);
-    });
+    if (firebaseEnabled) {
+      return onSnapshot(collection(db, 'gallery'), (snap) => {
+        const items = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+        items.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+        callback(items);
+      });
+    }
+    callback(getLS(LS_KEYS.GALLERY, defaultGallery));
+    return () => {};
   },
   addGalleryItem: async (item) => {
     const newItem = { ...item, createdAt: new Date().toISOString() };
-    const ref = await addDoc(collection(db, 'gallery'), newItem);
-    return { ...newItem, id: ref.id };
+    if (firebaseEnabled) {
+      const ref = await addDoc(collection(db, 'gallery'), newItem);
+      return { ...newItem, id: ref.id };
+    }
+    const items = getLS(LS_KEYS.GALLERY, defaultGallery);
+    const withId = { ...newItem, id: String(Date.now()) };
+    setLS(LS_KEYS.GALLERY, [...items, withId]);
+    return withId;
   },
   updateGalleryItem: async (item) => {
     const { id, ...data } = item;
-    await updateDoc(doc(db, 'gallery', String(id)), data);
+    if (firebaseEnabled) { await updateDoc(doc(db, 'gallery', String(id)), data); return; }
+    const items = getLS(LS_KEYS.GALLERY, defaultGallery);
+    setLS(LS_KEYS.GALLERY, items.map(i => i.id === id ? { ...i, ...data } : i));
   },
   deleteGalleryItem: async (id) => {
-    await deleteDoc(doc(db, 'gallery', String(id)));
+    if (firebaseEnabled) { await deleteDoc(doc(db, 'gallery', String(id))); return; }
+    setLS(LS_KEYS.GALLERY, getLS(LS_KEYS.GALLERY, defaultGallery).filter(i => i.id !== id));
   },
 
   // --- SERVICES ---
-  initServices: () => seedCollection('services', defaultServices),
+  initServices: () => firebaseEnabled ? seedCollection('services', defaultServices) : Promise.resolve(),
   getServices: (callback) => {
-    return onSnapshot(collection(db, 'services'), (snap) => {
-      const items = snap.docs.map(d => ({ ...d.data(), id: d.id }));
-      callback(items);
-    });
+    if (firebaseEnabled) {
+      return onSnapshot(collection(db, 'services'), (snap) => {
+        callback(snap.docs.map(d => ({ ...d.data(), id: d.id })));
+      });
+    }
+    callback(getLS(LS_KEYS.SERVICES, defaultServices));
+    return () => {};
   },
   addService: async (service) => {
-    const ref = await addDoc(collection(db, 'services'), service);
-    return { ...service, id: ref.id };
+    if (firebaseEnabled) {
+      const ref = await addDoc(collection(db, 'services'), service);
+      return { ...service, id: ref.id };
+    }
+    const items = getLS(LS_KEYS.SERVICES, defaultServices);
+    const newItem = { ...service, id: String(Date.now()) };
+    setLS(LS_KEYS.SERVICES, [...items, newItem]);
+    return newItem;
   },
   deleteService: async (id) => {
-    await deleteDoc(doc(db, 'services', String(id)));
+    if (firebaseEnabled) { await deleteDoc(doc(db, 'services', String(id))); return; }
+    setLS(LS_KEYS.SERVICES, getLS(LS_KEYS.SERVICES, defaultServices).filter(s => s.id !== id));
   },
 
   // --- TESTIMONIALS ---
-  initTestimonials: () => seedCollection('testimonials', defaultTestimonials),
+  initTestimonials: () => firebaseEnabled ? seedCollection('testimonials', defaultTestimonials) : Promise.resolve(),
   getTestimonials: (callback) => {
-    return onSnapshot(collection(db, 'testimonials'), (snap) => {
-      const items = snap.docs.map(d => ({ ...d.data(), id: d.id }));
-      callback(items);
-    });
+    if (firebaseEnabled) {
+      return onSnapshot(collection(db, 'testimonials'), (snap) => {
+        callback(snap.docs.map(d => ({ ...d.data(), id: d.id })));
+      });
+    }
+    callback(getLS(LS_KEYS.TESTIMONIALS, defaultTestimonials));
+    return () => {};
   },
   addTestimonial: async (t) => {
     const newT = { ...t, initial: t.name.charAt(0) };
-    const ref = await addDoc(collection(db, 'testimonials'), newT);
-    return { ...newT, id: ref.id };
+    if (firebaseEnabled) {
+      const ref = await addDoc(collection(db, 'testimonials'), newT);
+      return { ...newT, id: ref.id };
+    }
+    const items = getLS(LS_KEYS.TESTIMONIALS, defaultTestimonials);
+    const withId = { ...newT, id: String(Date.now()) };
+    setLS(LS_KEYS.TESTIMONIALS, [...items, withId]);
+    return withId;
   },
   deleteTestimonial: async (id) => {
-    await deleteDoc(doc(db, 'testimonials', String(id)));
+    if (firebaseEnabled) { await deleteDoc(doc(db, 'testimonials', String(id))); return; }
+    setLS(LS_KEYS.TESTIMONIALS, getLS(LS_KEYS.TESTIMONIALS, defaultTestimonials).filter(i => i.id !== id));
   },
 
   // --- LEADS ---
   initLeads: () => Promise.resolve(),
   getLeads: (callback) => {
-    return onSnapshot(collection(db, 'leads'), (snap) => {
-      const items = snap.docs.map(d => ({ ...d.data(), id: d.id }));
-      items.sort((a, b) => new Date(b.date) - new Date(a.date));
-      callback(items);
-    });
+    if (firebaseEnabled) {
+      return onSnapshot(collection(db, 'leads'), (snap) => {
+        const items = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+        items.sort((a, b) => new Date(b.date) - new Date(a.date));
+        callback(items);
+      });
+    }
+    callback(getLS(LS_KEYS.LEADS, []));
+    return () => {};
   },
   addLead: async (lead) => {
     const newLead = { ...lead, date: new Date().toISOString() };
-    const ref = await addDoc(collection(db, 'leads'), newLead);
-    return { ...newLead, id: ref.id };
+    if (firebaseEnabled) {
+      const ref = await addDoc(collection(db, 'leads'), newLead);
+      return { ...newLead, id: ref.id };
+    }
+    const leads = getLS(LS_KEYS.LEADS, []);
+    const withId = { ...newLead, id: String(Date.now()) };
+    setLS(LS_KEYS.LEADS, [withId, ...leads]);
+    return withId;
   },
   deleteLead: async (id) => {
-    await deleteDoc(doc(db, 'leads', String(id)));
+    if (firebaseEnabled) { await deleteDoc(doc(db, 'leads', String(id))); return; }
+    setLS(LS_KEYS.LEADS, getLS(LS_KEYS.LEADS, []).filter(l => l.id !== id));
   },
 
   // --- PRICING ---
-  initPricing: () => seedDocument('config', 'pricing', defaultPricing),
+  initPricing: () => firebaseEnabled ? seedDocument('config', 'pricing', defaultPricing) : Promise.resolve(),
   getPricing: (callback) => {
-    return onSnapshot(doc(db, 'config', 'pricing'), (snap) => {
-      if (snap.exists()) {
-        callback({ ...defaultPricing, ...snap.data() });
-      } else {
-        callback(defaultPricing);
-      }
-    });
+    if (firebaseEnabled) {
+      return onSnapshot(doc(db, 'config', 'pricing'), (snap) => {
+        callback(snap.exists() ? { ...defaultPricing, ...snap.data() } : defaultPricing);
+      });
+    }
+    callback(getLS(LS_KEYS.PRICING, defaultPricing));
+    return () => {};
   },
   savePricing: async (config) => {
-    await setDoc(doc(db, 'config', 'pricing'), config);
+    if (firebaseEnabled) { await setDoc(doc(db, 'config', 'pricing'), config); return; }
+    setLS(LS_KEYS.PRICING, config);
   },
 
-  // --- AUTH (localStorage) ---
+  // --- AUTH ---
   login: (username, password) => {
     if (username === 'admin' && password === 'nsvm123') {
       const user = { username, role: 'admin', token: 'mock-jwt-token' };
@@ -160,13 +212,12 @@ export const dataStore = {
   isAuthenticated: () => !!localStorage.getItem(AUTH_KEY),
 };
 
-// Initialize default data on first run
 export const initializeFirebaseData = async () => {
+  if (!firebaseEnabled) return;
   await Promise.all([
     dataStore.initGallery(),
     dataStore.initServices(),
     dataStore.initTestimonials(),
     dataStore.initPricing(),
-    dataStore.initLeads(),
   ]);
 };
