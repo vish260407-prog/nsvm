@@ -1,0 +1,76 @@
+.intro-container {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-color: #050505;
+  z-index: 99999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.8s ease-in-out;
+}
+
+.intro-container.fade-out {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Standard lightweight intro */
+.intro-standard {
+  flex-direction: column;
+  gap: clamp(1.5rem, 5vh, 3rem);
+  background: radial-gradient(circle at center, #111111 0%, #050505 100%);
+}
+
+.intro-mobile-logo {
+  display: flex;
+  gap: 0.5rem;
+  font-family: 'Inter', sans-serif;
+  font-size: clamp(2.5rem, 12vw, 4rem);
+  font-weight: 900;
+  letter-spacing: 0.05em;
+}
+
+/* Adapted for NSVM letters */
+.intro-logo-n { color: #FF6B00; animation: letterPop 0.5s ease 0.1s both; }
+.intro-logo-s { color: #F4F4F5; animation: letterPop 0.5s ease 0.2s both; }
+.intro-logo-v { color: #F4F4F5; animation: letterPop 0.5s ease 0.3s both; }
+.intro-logo-m { color: #FF6B00; animation: letterPop 0.5s ease 0.4s both; }
+
+@keyframes letterPop {
+  from { opacity: 0; transform: translateY(20px) scale(0.8); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.intro-overlay {
+  position: absolute;
+  top: 65%;
+  left: 0;
+  width: 100%;
+  text-align: center;
+  pointer-events: none;
+  z-index: 10;
+  padding: 0 1rem;
+}
+
+.intro-subtitle {
+  font-family: 'Inter', sans-serif;
+  font-size: clamp(1.4rem, 4vw, 3rem);
+  font-weight: 800;
+  color: #F4F4F5;
+  letter-spacing: 2px;
+  margin-bottom: 0.5rem;
+  text-shadow: 0 5px 15px rgba(0,0,0,0.8);
+  opacity: 0;
+}
+
+.intro-tagline {
+  font-family: 'Inter', sans-serif;
+  font-size: clamp(0.8rem, 2vw, 1.2rem);
+  color: #FF6B00;
+  letter-spacing: 1px;
+  text-shadow: 0 2px 5px rgba(0,0,0,0.8);
+  opacity: 0;
+}
