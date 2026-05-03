@@ -107,7 +107,8 @@ const ManagePricing = () => {
   const [message, setMessage] = useState('');
 
   useEffect(() => {
-    setConfig(dataStore.getPricing());
+    const unsubscribe = dataStore.getPricing((data) => setConfig(data));
+    return () => unsubscribe();
   }, []);
 
   const handleRateChange = (material, field, value) => {
@@ -133,15 +134,12 @@ const ManagePricing = () => {
     });
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     setIsSaving(true);
-    dataStore.savePricing(config);
-    
-    setTimeout(() => {
-      setIsSaving(false);
-      setMessage('Pricing configuration updated successfully!');
-      setTimeout(() => setMessage(''), 3000);
-    }, 800);
+    await dataStore.savePricing(config);
+    setIsSaving(false);
+    setMessage('Pricing configuration updated successfully!');
+    setTimeout(() => setMessage(''), 3000);
   };
 
   if (!config) return <div>Loading...</div>;

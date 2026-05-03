@@ -104,13 +104,13 @@ const Leads = () => {
   const [leads, setLeads] = useState([]);
 
   useEffect(() => {
-    setLeads(dataStore.getLeads());
+    const unsubscribe = dataStore.getLeads((data) => setLeads(data));
+    return () => unsubscribe();
   }, []);
 
-  const handleDelete = (id) => {
+  const handleDelete = async (id) => {
     if (window.confirm('Delete this lead?')) {
-      dataStore.deleteLead(id);
-      setLeads(leads.filter(l => l.id !== id));
+      await dataStore.deleteLead(id);
     }
   };
 

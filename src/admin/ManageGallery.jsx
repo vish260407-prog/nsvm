@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
-import { Plus, Trash2, Edit2, Image as ImageIcon, Search, Filter, Upload, RefreshCw } from 'lucide-react';
+import { Plus, Trash2, Edit2, Image as ImageIcon, Upload, RefreshCw } from 'lucide-react';
 import { dataStore } from '../utils/dataStore';
 
 const Container = styled.div`
@@ -47,19 +47,6 @@ const AddButton = styled.button`
   }
 `;
 
-const StatsGrid = styled.div`
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 20px;
-`;
-
-const Card = styled.div`
-  background: white;
-  padding: 30px;
-  border-radius: 20px;
-  box-shadow: 0 4px 10px rgba(0,0,0,0.02);
-`;
-
 const Grid = styled.div`
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
@@ -83,7 +70,7 @@ const ProjectCard = styled.div`
 const ProjectImage = styled.div`
   height: 200px;
   width: 100%;
-  background-color: #F4F7FE;
+  background-color: #111827;
   position: relative;
 
   img {
@@ -133,9 +120,7 @@ const EditButton = styled.button`
   font-weight: 600;
   font-size: 0.9rem;
 
-  &:hover {
-    color: #ffffff;
-  }
+  &:hover { color: #ffffff; }
 `;
 
 const DeleteButton = styled.button`
@@ -149,17 +134,12 @@ const DeleteButton = styled.button`
   font-weight: 600;
   font-size: 0.9rem;
 
-  &:hover {
-    color: #E03131;
-  }
+  &:hover { color: #E03131; }
 `;
 
 const Modal = styled.div`
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  top: 0; left: 0; right: 0; bottom: 0;
   background: rgba(0,0,0,0.5);
   display: ${({ $isOpen }) => ($isOpen ? 'flex' : 'none')};
   align-items: center;
@@ -178,9 +158,7 @@ const ModalContent = styled.div`
   color: white;
 `;
 
-const FormGroup = styled.div`
-  margin-bottom: 20px;
-`;
+const FormGroup = styled.div`margin-bottom: 20px;`;
 
 const Label = styled.label`
   display: block;
@@ -197,27 +175,20 @@ const Input = styled.input`
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: #111827;
   color: white;
-
-  &:focus {
-    outline: none;
-    border-color: #b0c4de;
-  }
+  &:focus { outline: none; border-color: #b0c4de; }
 `;
 
 const UploadArea = styled.div`
-  border: 2px dashed #E0E5F2;
+  border: 2px dashed rgba(255,255,255,0.2);
   border-radius: 12px;
   padding: 20px;
   text-align: center;
   cursor: pointer;
   transition: all 0.2s ease;
   position: relative;
-  background: ${({ $hasImage }) => ($hasImage ? '#F4F7FE' : 'white')};
+  background: rgba(255,255,255,0.02);
 
-  &:hover {
-    border-color: #4318FF;
-    background: #F4F7FE;
-  }
+  &:hover { border-color: #b0c4de; background: rgba(255,255,255,0.05); }
 `;
 
 const ImagePreview = styled.img`
@@ -235,11 +206,7 @@ const Select = styled.select`
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: #111827;
   color: white;
-
-  &:focus {
-    outline: none;
-    border-color: #b0c4de;
-  }
+  &:focus { outline: none; border-color: #b0c4de; }
 `;
 
 const ButtonGroup = styled.div`
@@ -260,75 +227,55 @@ const CancelButton = styled.button`
 const ManageGallery = () => {
   const [items, setItems] = useState([]);
   const [isModalOpen, setModalOpen] = useState(false);
-  const [newItem, setNewItem] = useState({ 
-    title: '', 
-    category: 'Gates', 
-    material: 'MS',
-    img: '' 
-  });
+  const [saving, setSaving] = useState(false);
+  const [newItem, setNewItem] = useState({ title: '', category: 'Gates', material: 'MS', img: '' });
   const [editingId, setEditingId] = useState(null);
+
+  useEffect(() => {
+    const unsubscribe = dataStore.getGallery((data) => setItems(data));
+    return () => unsubscribe();
+  }, []);
 
   const handleImageChange = (e) => {
     const file = e.target.files[0];
     if (file) {
-      if (file.size > 1024 * 1024) { // 1MB limit for localStorage
-        alert("Image size too large. Please select an image under 1MB.");
+      if (file.size > 1024 * 1024) {
+        alert('Image size too large. Please select an image under 1MB.');
         return;
       }
       const reader = new FileReader();
-      reader.onloadend = () => {
-        setNewItem({ ...newItem, img: reader.result });
-      };
+      reader.onloadend = () => setNewItem({ ...newItem, img: reader.result });
       reader.readAsDataURL(file);
     }
   };
 
-  const handleResetIntro = () => {
-    localStorage.removeItem('nsvm_intro_played');
-    window.location.href = '/?reset=true'; // Redirect to home with a flag
-  };
-
-  useEffect(() => {
-    setItems(dataStore.getGallery());
-  }, []);
-
-  const handleAdd = (e) => {
+  const handleAdd = async (e) => {
     e.preventDefault();
     if (!newItem.title || !newItem.img) return;
-
-    if (editingId) {
-      const updated = dataStore.updateGalleryItem({ ...newItem, id: editingId });
-      setItems(items.map(i => i.id === editingId ? updated : i));
-    } else {
-      const addedItem = dataStore.addGalleryItem(newItem);
-      setItems([...items, addedItem]);
+    setSaving(true);
+    try {
+      if (editingId) {
+        await dataStore.updateGalleryItem({ ...newItem, id: editingId });
+      } else {
+        await dataStore.addGalleryItem(newItem);
+      }
+    } finally {
+      setSaving(false);
+      setModalOpen(false);
+      setEditingId(null);
+      setNewItem({ title: '', category: 'Gates', material: 'MS', img: '' });
     }
-    
-    setModalOpen(false);
-    setEditingId(null);
-    setNewItem({ 
-      title: '', 
-      category: 'Gates', 
-      material: 'MS',
-      img: '' 
-    });
   };
 
   const handleEdit = (project) => {
-    setNewItem({
-      title: project.title,
-      category: project.category,
-      material: project.material,
-      img: project.img
-    });
+    setNewItem({ title: project.title, category: project.category, material: project.material, img: project.img });
     setEditingId(project.id);
     setModalOpen(true);
   };
 
-  const handleDelete = (id) => {
+  const handleDelete = async (id) => {
     if (window.confirm('Are you sure you want to delete this item?')) {
-      dataStore.deleteGalleryItem(id);
-      setItems(items.filter(i => i.id !== id));
+      await dataStore.deleteGalleryItem(id);
     }
   };
 
@@ -339,28 +286,9 @@ const ManageGallery = () => {
     <Container>
       <Header>
         <Title>Gallery Management</Title>
-        <div style={{ display: 'flex', gap: '10px' }}>
-          <button 
-            onClick={handleResetIntro}
-            style={{
-              padding: '12px',
-              borderRadius: '12px',
-              border: '1px solid rgba(255, 255, 255, 0.15)',
-              background: 'rgba(255, 255, 255, 0.05)',
-              color: '#ffffff',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              fontWeight: '600'
-            }}
-          >
-            <RefreshCw size={18} /> Reset Intro
-          </button>
-          <AddButton onClick={() => setModalOpen(true)}>
-            <Plus size={20} /> Add New Project
-          </AddButton>
-        </div>
+        <AddButton onClick={() => setModalOpen(true)}>
+          <Plus size={20} /> Add New Project
+        </AddButton>
       </Header>
 
       <Grid>
@@ -373,7 +301,7 @@ const ManageGallery = () => {
               <ProjectTitle>{project.title}</ProjectTitle>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
                 <CategoryTag>{project.category}</CategoryTag>
-                <CategoryTag style={{ background: '#E6FFFA', color: '#38B2AC' }}>{project.material}</CategoryTag>
+                <CategoryTag style={{ background: 'rgba(56,178,172,0.15)', color: '#38B2AC' }}>{project.material}</CategoryTag>
               </div>
               <ActionRow>
                 <EditButton onClick={() => handleEdit(project)}>
@@ -394,11 +322,11 @@ const ManageGallery = () => {
           <form onSubmit={handleAdd}>
             <FormGroup>
               <Label>Project Title</Label>
-              <Input 
-                type="text" 
+              <Input
+                type="text"
                 placeholder="e.g. Modern Sliding Gate"
                 value={newItem.title}
-                onChange={e => setNewItem({...newItem, title: e.target.value})}
+                onChange={e => setNewItem({ ...newItem, title: e.target.value })}
                 required
               />
             </FormGroup>
@@ -406,20 +334,13 @@ const ManageGallery = () => {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px' }}>
               <FormGroup>
                 <Label>Category</Label>
-                <Select 
-                  value={newItem.category}
-                  onChange={e => setNewItem({...newItem, category: e.target.value})}
-                >
+                <Select value={newItem.category} onChange={e => setNewItem({ ...newItem, category: e.target.value })}>
                   {categories.map(c => <option key={c} value={c}>{c}</option>)}
                 </Select>
               </FormGroup>
-
               <FormGroup>
                 <Label>Material</Label>
-                <Select 
-                  value={newItem.material}
-                  onChange={e => setNewItem({...newItem, material: e.target.value})}
-                >
+                <Select value={newItem.material} onChange={e => setNewItem({ ...newItem, material: e.target.value })}>
                   {materials.map(m => <option key={m} value={m}>{m}</option>)}
                 </Select>
               </FormGroup>
@@ -427,21 +348,12 @@ const ManageGallery = () => {
 
             <FormGroup>
               <Label>Project Photo</Label>
-              <input 
-                type="file" 
-                id="imageUpload" 
-                accept="image/*" 
-                onChange={handleImageChange} 
-                style={{ display: 'none' }}
-              />
-              <UploadArea 
-                onClick={() => document.getElementById('imageUpload').click()}
-                $hasImage={!!newItem.img}
-              >
+              <input type="file" id="imageUpload" accept="image/*" onChange={handleImageChange} style={{ display: 'none' }} />
+              <UploadArea onClick={() => document.getElementById('imageUpload').click()} $hasImage={!!newItem.img}>
                 {newItem.img ? (
                   <>
                     <ImagePreview src={newItem.img} />
-                    <p style={{ fontSize: '0.8rem', color: '#4318FF', marginTop: '10px' }}>Click to change image</p>
+                    <p style={{ fontSize: '0.8rem', color: '#b0c4de', marginTop: '10px' }}>Click to change image</p>
                   </>
                 ) : (
                   <div style={{ padding: '20px' }}>
@@ -454,7 +366,9 @@ const ManageGallery = () => {
 
             <ButtonGroup>
               <CancelButton type="button" onClick={() => { setModalOpen(false); setEditingId(null); }}>Cancel</CancelButton>
-              <AddButton type="submit">{editingId ? 'Update Project' : 'Save Project'}</AddButton>
+              <AddButton type="submit" disabled={saving}>
+                {saving ? 'Saving...' : (editingId ? 'Update Project' : 'Save Project')}
+              </AddButton>
             </ButtonGroup>
           </form>
         </ModalContent>

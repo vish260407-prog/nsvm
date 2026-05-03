@@ -362,13 +362,18 @@ const categoryIcons = {
 };
 
 const Gallery = () => {
-  const [projects, setProjects] = useState(() => dataStore.getGallery());
+  const [projects, setProjects] = useState([]);
   const [filteredProjects, setFilteredProjects] = useState([]);
-  const [activeType, setActiveType] = useState('All'); // 'All' means overview, else specific category
+  const [activeType, setActiveType] = useState('All');
   const [search, setSearch] = useState('');
   const [lightboxImage, setLightboxImage] = useState(null);
 
   const categories = ['Gates', 'Shed Work', 'Roofing', 'Staircase', 'Metal & Sheet Work', 'Other Work'];
+
+  useEffect(() => {
+    const unsubscribe = dataStore.getGallery((data) => setProjects(data));
+    return () => unsubscribe();
+  }, []);
 
   const categoryData = useMemo(() => {
     return categories.map(cat => {

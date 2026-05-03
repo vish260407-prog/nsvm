@@ -131,8 +131,12 @@ const itemVariants = {
 };
 
 const Testimonials = () => {
-  const [testimonials, setTestimonials] = useState(() => dataStore.getTestimonials());
+  const [testimonials, setTestimonials] = useState([]);
 
+  useEffect(() => {
+    const unsubscribe = dataStore.getTestimonials((data) => setTestimonials(data));
+    return () => unsubscribe();
+  }, []);
   return (
     <Section>
       <SectionHeader
