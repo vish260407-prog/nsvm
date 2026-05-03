@@ -393,7 +393,6 @@ const Gallery = () => {
     setFilteredProjects(result);
   }, [activeType, search, projects]);
 
-  const categories = ['All', 'Gates', 'Shed Work', 'Roofing', 'Staircase', 'Metal & Sheet Work', 'Other Work'];
 
   return (
     <GallerySection id="gallery">
