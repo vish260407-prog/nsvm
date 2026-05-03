@@ -12,7 +12,10 @@ import {
   Menu, 
   X,
   ChevronRight,
-  DollarSign
+  DollarSign,
+  Save,
+  Download,
+  CheckCircle2
 } from 'lucide-react';
 import { dataStore } from '../utils/dataStore';
 
@@ -100,6 +103,62 @@ const LogoutButton = styled.button`
   }
 `;
 
+const SidebarActions = styled.div`
+  margin-top: 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+`;
+
+const ActionButton = styled.button`
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px;
+  background-color: ${({ $primary }) => ($primary ? '#ffffff' : 'rgba(255, 255, 255, 0.05)')};
+  color: ${({ $primary }) => ($primary ? '#0f172a' : '#ffffff')};
+  border: none;
+  border-radius: 12px;
+  font-weight: 700;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+
+  &:hover {
+    transform: translateY(-2px);
+    background-color: ${({ $primary }) => ($primary ? '#f8fafc' : 'rgba(255, 255, 255, 0.1)')};
+  }
+
+  svg {
+    width: 18px;
+    height: 18px;
+  }
+`;
+
+const Toast = styled.div`
+  position: fixed;
+  bottom: 30px;
+  right: 30px;
+  background: #10b981;
+  color: white;
+  padding: 15px 25px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+  z-index: 1000;
+  font-weight: 600;
+  animation: slideUp 0.3s ease-out;
+
+  @keyframes slideUp {
+    from { transform: translateY(100px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+`;
+
 const MainContent = styled.main`
   flex: 1;
   margin-left: 280px;
@@ -155,12 +214,35 @@ const Overlay = styled.div`
 
 const AdminLayout = () => {
   const [isSidebarOpen, setSidebarOpen] = useState(false);
+  const [showToast, setShowToast] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
 
   const handleLogout = () => {
     dataStore.logout();
     navigate('/admin/login');
+  };
+
+  const handleSaveAll = () => {
+    // Current logic saves to localStorage
+    const data = dataStore.getAllData();
+    dataStore.saveAllData(data);
+    
+    setShowToast(true);
+    setTimeout(() => setShowToast(false), 3000);
+  };
+
+  const handleDownload = () => {
+    const data = dataStore.getAllData();
+    const dataStr = JSON.stringify(data, null, 2);
+    const dataUri = 'data:application/json;charset=utf-8,'+ encodeURIComponent(dataStr);
+    
+    const exportFileDefaultName = `nsvm_data_backup_${new Date().toISOString().split('T')[0]}.json`;
+    
+    const linkElement = document.createElement('a');
+    linkElement.setAttribute('href', dataUri);
+    linkElement.setAttribute('download', exportFileDefaultName);
+    linkElement.click();
   };
 
   const isActive = (path) => location.pathname === path;
@@ -210,6 +292,17 @@ const AdminLayout = () => {
               {isActive(item.path) && <ChevronRight style={{ marginLeft: 'auto', width: '16px' }} />}
             </NavLinkItem>
           ))}
+
+          <SidebarActions>
+            <ActionButton $primary onClick={handleSaveAll}>
+              <Save />
+              Save All Changes
+            </ActionButton>
+            <ActionButton onClick={handleDownload}>
+              <Download />
+              Download Backup
+            </ActionButton>
+          </SidebarActions>
         </NavLinks>
 
         <LogoutButton onClick={handleLogout}>
@@ -221,6 +314,13 @@ const AdminLayout = () => {
       <MainContent>
         <Outlet />
       </MainContent>
+
+      {showToast && (
+        <Toast>
+          <CheckCircle2 size={20} />
+          Changes saved successfully!
+        </Toast>
+      )}
     </AdminContainer>
   );
 };

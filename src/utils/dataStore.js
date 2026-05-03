@@ -225,5 +225,23 @@ export const dataStore = {
   },
   isAuthenticated: () => {
     return !!localStorage.getItem(KEYS.AUTH);
+  },
+
+  // Global Sync/Export
+  getAllData: () => {
+    return {
+      gallery: dataStore.getGallery(),
+      services: dataStore.getServices(),
+      testimonials: dataStore.getTestimonials(),
+      pricing: dataStore.getPricing(),
+      leads: dataStore.getLeads()
+    };
+  },
+  saveAllData: (data) => {
+    if (data.gallery) saveToStorage(KEYS.GALLERY, data.gallery);
+    if (data.services) saveToStorage(KEYS.SERVICES, data.services);
+    if (data.testimonials) saveToStorage(KEYS.TESTIMONIALS, data.testimonials);
+    if (data.pricing) saveToStorage(KEYS.PRICING, data.pricing);
+    if (data.leads) saveToStorage(KEYS.LEADS, data.leads);
   }
 };
