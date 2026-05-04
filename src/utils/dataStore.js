@@ -1,10 +1,6 @@
-import { 
-  collection, doc, getDocs, setDoc, addDoc, 
-  deleteDoc, getDoc, onSnapshot, updateDoc 
-} from 'firebase/firestore';
-import { db, firebaseEnabled } from './firebase';
+import { Redis } from '@upstash/redis';
 
-// --- Default data ---
+// Default data (fallback)
 const defaultGallery = [
   { id: '101', title: 'Custom Gate', category: 'Gates', material: 'MS', img: 'https://images.unsplash.com/photo-1590060419661-688ea71d629f?q=80&w=800&auto=format&fit=crop', createdAt: '2026-04-01T10:00:00Z' },
   { id: '102', title: 'Modern Entrance Gate', category: 'Gates', material: 'SS', img: 'https://images.unsplash.com/photo-1621290333779-70529949176f?q=80&w=800&auto=format&fit=crop', createdAt: '2026-04-05T10:00:00Z' },
@@ -35,185 +31,199 @@ const defaultPricing = {
   }
 };
 
-// --- LocalStorage helpers (fallback) ---
 const LS_KEYS = {
   GALLERY: 'nsvm_gallery', SERVICES: 'nsvm_services',
   TESTIMONIALS: 'nsvm_testimonials', LEADS: 'nsvm_leads',
   AUTH: 'nsvm_auth', PRICING: 'nsvm_pricing'
 };
+
 const getLS = (key, def) => { try { const d = localStorage.getItem(key); return d ? JSON.parse(d) : def; } catch { return def; } };
 const setLS = (key, val) => { try { localStorage.setItem(key, JSON.stringify(val)); } catch {} };
 
-// --- Firebase seed helpers ---
-const seedCollection = async (collectionName, defaultItems) => {
-  const ref = collection(db, collectionName);
-  const snap = await getDocs(ref);
-  if (snap.empty) {
-    for (const item of defaultItems) {
-      await setDoc(doc(db, collectionName, String(item.id)), item);
-    }
-  }
-};
+const upstashUrl = import.meta.env.VITE_KV_REST_API_URL;
+const upstashToken = import.meta.env.VITE_KV_REST_API_TOKEN;
 
-const seedDocument = async (collectionName, docId, defaultData) => {
-  const ref = doc(db, collectionName, docId);
-  const snap = await getDoc(ref);
-  if (!snap.exists()) await setDoc(ref, defaultData);
-};
+const redisEnabled = Boolean(upstashUrl && upstashToken);
+const redis = redisEnabled ? new Redis({ url: upstashUrl, token: upstashToken }) : null;
 
-// --- Auth ---
-const AUTH_KEY = 'nsvm_auth';
+if (!redisEnabled) {
+  console.warn('Vercel KV is not configured. Falling back to localStorage.');
+}
 
 export const dataStore = {
-
-  // --- GALLERY ---
-  initGallery: () => firebaseEnabled ? seedCollection('gallery', defaultGallery) : Promise.resolve(),
+  initGallery: async () => {
+    if (!redisEnabled) return;
+    const exists = await redis.get(LS_KEYS.GALLERY);
+    if (!exists) await redis.set(LS_KEYS.GALLERY, defaultGallery);
+  },
   getGallery: (callback) => {
-    if (firebaseEnabled) {
-      return onSnapshot(collection(db, 'gallery'), (snap) => {
-        const items = snap.docs.map(d => ({ ...d.data(), id: d.id }));
-        items.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
-        callback(items);
-      });
+    if (redisEnabled) {
+      redis.get(LS_KEYS.GALLERY).then(data => callback(data || defaultGallery));
+    } else {
+      callback(getLS(LS_KEYS.GALLERY, defaultGallery));
     }
-    callback(getLS(LS_KEYS.GALLERY, defaultGallery));
     return () => {};
   },
   addGalleryItem: async (item) => {
-    const newItem = { ...item, createdAt: new Date().toISOString() };
-    if (firebaseEnabled) {
-      const ref = await addDoc(collection(db, 'gallery'), newItem);
-      return { ...newItem, id: ref.id };
+    const newItem = { ...item, createdAt: new Date().toISOString(), id: String(Date.now()) };
+    if (redisEnabled) {
+      const items = await redis.get(LS_KEYS.GALLERY) || defaultGallery;
+      await redis.set(LS_KEYS.GALLERY, [...items, newItem]);
+      return newItem;
     }
     const items = getLS(LS_KEYS.GALLERY, defaultGallery);
-    const withId = { ...newItem, id: String(Date.now()) };
-    setLS(LS_KEYS.GALLERY, [...items, withId]);
-    return withId;
+    setLS(LS_KEYS.GALLERY, [...items, newItem]);
+    return newItem;
   },
   updateGalleryItem: async (item) => {
     const { id, ...data } = item;
-    if (firebaseEnabled) { await updateDoc(doc(db, 'gallery', String(id)), data); return; }
+    if (redisEnabled) {
+      const items = await redis.get(LS_KEYS.GALLERY) || defaultGallery;
+      await redis.set(LS_KEYS.GALLERY, items.map(i => i.id === id ? { ...i, ...data } : i));
+      return;
+    }
     const items = getLS(LS_KEYS.GALLERY, defaultGallery);
     setLS(LS_KEYS.GALLERY, items.map(i => i.id === id ? { ...i, ...data } : i));
   },
   deleteGalleryItem: async (id) => {
-    if (firebaseEnabled) { await deleteDoc(doc(db, 'gallery', String(id))); return; }
+    if (redisEnabled) {
+      const items = await redis.get(LS_KEYS.GALLERY) || defaultGallery;
+      await redis.set(LS_KEYS.GALLERY, items.filter(i => i.id !== id));
+      return;
+    }
     setLS(LS_KEYS.GALLERY, getLS(LS_KEYS.GALLERY, defaultGallery).filter(i => i.id !== id));
   },
 
-  // --- SERVICES ---
-  initServices: () => firebaseEnabled ? seedCollection('services', defaultServices) : Promise.resolve(),
+  initServices: async () => {
+    if (!redisEnabled) return;
+    const exists = await redis.get(LS_KEYS.SERVICES);
+    if (!exists) await redis.set(LS_KEYS.SERVICES, defaultServices);
+  },
   getServices: (callback) => {
-    if (firebaseEnabled) {
-      return onSnapshot(collection(db, 'services'), (snap) => {
-        callback(snap.docs.map(d => ({ ...d.data(), id: d.id })));
-      });
+    if (redisEnabled) {
+      redis.get(LS_KEYS.SERVICES).then(data => callback(data || defaultServices));
+    } else {
+      callback(getLS(LS_KEYS.SERVICES, defaultServices));
     }
-    callback(getLS(LS_KEYS.SERVICES, defaultServices));
     return () => {};
   },
   addService: async (service) => {
-    if (firebaseEnabled) {
-      const ref = await addDoc(collection(db, 'services'), service);
-      return { ...service, id: ref.id };
+    const newItem = { ...service, id: String(Date.now()) };
+    if (redisEnabled) {
+      const items = await redis.get(LS_KEYS.SERVICES) || defaultServices;
+      await redis.set(LS_KEYS.SERVICES, [...items, newItem]);
+      return newItem;
     }
     const items = getLS(LS_KEYS.SERVICES, defaultServices);
-    const newItem = { ...service, id: String(Date.now()) };
     setLS(LS_KEYS.SERVICES, [...items, newItem]);
     return newItem;
   },
   deleteService: async (id) => {
-    if (firebaseEnabled) { await deleteDoc(doc(db, 'services', String(id))); return; }
-    setLS(LS_KEYS.SERVICES, getLS(LS_KEYS.SERVICES, defaultServices).filter(s => s.id !== id));
+    if (redisEnabled) {
+      const items = await redis.get(LS_KEYS.SERVICES) || defaultServices;
+      await redis.set(LS_KEYS.SERVICES, items.filter(i => i.id !== id));
+      return;
+    }
+    setLS(LS_KEYS.SERVICES, getLS(LS_KEYS.SERVICES, defaultServices).filter(i => i.id !== id));
   },
 
-  // --- TESTIMONIALS ---
-  initTestimonials: () => firebaseEnabled ? seedCollection('testimonials', defaultTestimonials) : Promise.resolve(),
+  initTestimonials: async () => {
+    if (!redisEnabled) return;
+    const exists = await redis.get(LS_KEYS.TESTIMONIALS);
+    if (!exists) await redis.set(LS_KEYS.TESTIMONIALS, defaultTestimonials);
+  },
   getTestimonials: (callback) => {
-    if (firebaseEnabled) {
-      return onSnapshot(collection(db, 'testimonials'), (snap) => {
-        callback(snap.docs.map(d => ({ ...d.data(), id: d.id })));
-      });
+    if (redisEnabled) {
+      redis.get(LS_KEYS.TESTIMONIALS).then(data => callback(data || defaultTestimonials));
+    } else {
+      callback(getLS(LS_KEYS.TESTIMONIALS, defaultTestimonials));
     }
-    callback(getLS(LS_KEYS.TESTIMONIALS, defaultTestimonials));
     return () => {};
   },
   addTestimonial: async (t) => {
-    const newT = { ...t, initial: t.name.charAt(0) };
-    if (firebaseEnabled) {
-      const ref = await addDoc(collection(db, 'testimonials'), newT);
-      return { ...newT, id: ref.id };
+    const newT = { ...t, id: String(Date.now()), initial: t.name.charAt(0) };
+    if (redisEnabled) {
+      const items = await redis.get(LS_KEYS.TESTIMONIALS) || defaultTestimonials;
+      await redis.set(LS_KEYS.TESTIMONIALS, [...items, newT]);
+      return newT;
     }
     const items = getLS(LS_KEYS.TESTIMONIALS, defaultTestimonials);
-    const withId = { ...newT, id: String(Date.now()) };
-    setLS(LS_KEYS.TESTIMONIALS, [...items, withId]);
-    return withId;
+    setLS(LS_KEYS.TESTIMONIALS, [...items, newT]);
+    return newT;
   },
   deleteTestimonial: async (id) => {
-    if (firebaseEnabled) { await deleteDoc(doc(db, 'testimonials', String(id))); return; }
+    if (redisEnabled) {
+      const items = await redis.get(LS_KEYS.TESTIMONIALS) || defaultTestimonials;
+      await redis.set(LS_KEYS.TESTIMONIALS, items.filter(i => i.id !== id));
+      return;
+    }
     setLS(LS_KEYS.TESTIMONIALS, getLS(LS_KEYS.TESTIMONIALS, defaultTestimonials).filter(i => i.id !== id));
   },
 
-  // --- LEADS ---
-  initLeads: () => Promise.resolve(),
+  initLeads: async () => {},
   getLeads: (callback) => {
-    if (firebaseEnabled) {
-      return onSnapshot(collection(db, 'leads'), (snap) => {
-        const items = snap.docs.map(d => ({ ...d.data(), id: d.id }));
-        items.sort((a, b) => new Date(b.date) - new Date(a.date));
-        callback(items);
-      });
+    if (redisEnabled) {
+      redis.get(LS_KEYS.LEADS).then(data => callback(data || []));
+    } else {
+      callback(getLS(LS_KEYS.LEADS, []));
     }
-    callback(getLS(LS_KEYS.LEADS, []));
     return () => {};
   },
   addLead: async (lead) => {
-    const newLead = { ...lead, date: new Date().toISOString() };
-    if (firebaseEnabled) {
-      const ref = await addDoc(collection(db, 'leads'), newLead);
-      return { ...newLead, id: ref.id };
+    const newLead = { ...lead, id: String(Date.now()), date: new Date().toISOString() };
+    if (redisEnabled) {
+      const items = await redis.get(LS_KEYS.LEADS) || [];
+      await redis.set(LS_KEYS.LEADS, [newLead, ...items]);
+      return newLead;
     }
     const leads = getLS(LS_KEYS.LEADS, []);
-    const withId = { ...newLead, id: String(Date.now()) };
-    setLS(LS_KEYS.LEADS, [withId, ...leads]);
-    return withId;
+    setLS(LS_KEYS.LEADS, [newLead, ...leads]);
+    return newLead;
   },
   deleteLead: async (id) => {
-    if (firebaseEnabled) { await deleteDoc(doc(db, 'leads', String(id))); return; }
-    setLS(LS_KEYS.LEADS, getLS(LS_KEYS.LEADS, []).filter(l => l.id !== id));
+    if (redisEnabled) {
+      const items = await redis.get(LS_KEYS.LEADS) || [];
+      await redis.set(LS_KEYS.LEADS, items.filter(i => i.id !== id));
+      return;
+    }
+    setLS(LS_KEYS.LEADS, getLS(LS_KEYS.LEADS, []).filter(i => i.id !== id));
   },
 
-  // --- PRICING ---
-  initPricing: () => firebaseEnabled ? seedDocument('config', 'pricing', defaultPricing) : Promise.resolve(),
+  initPricing: async () => {
+    if (!redisEnabled) return;
+    const exists = await redis.get(LS_KEYS.PRICING);
+    if (!exists) await redis.set(LS_KEYS.PRICING, defaultPricing);
+  },
   getPricing: (callback) => {
-    if (firebaseEnabled) {
-      return onSnapshot(doc(db, 'config', 'pricing'), (snap) => {
-        callback(snap.exists() ? { ...defaultPricing, ...snap.data() } : defaultPricing);
-      });
+    if (redisEnabled) {
+      redis.get(LS_KEYS.PRICING).then(data => callback(data || defaultPricing));
+    } else {
+      callback(getLS(LS_KEYS.PRICING, defaultPricing));
     }
-    callback(getLS(LS_KEYS.PRICING, defaultPricing));
     return () => {};
   },
   savePricing: async (config) => {
-    if (firebaseEnabled) { await setDoc(doc(db, 'config', 'pricing'), config); return; }
+    if (redisEnabled) {
+      await redis.set(LS_KEYS.PRICING, config);
+      return;
+    }
     setLS(LS_KEYS.PRICING, config);
   },
 
-  // --- AUTH ---
   login: (username, password) => {
     if (username === 'admin' && password === 'nsvm123') {
       const user = { username, role: 'admin', token: 'mock-jwt-token' };
-      localStorage.setItem(AUTH_KEY, JSON.stringify(user));
+      localStorage.setItem(LS_KEYS.AUTH, JSON.stringify(user));
       return user;
     }
     return null;
   },
-  logout: () => localStorage.removeItem(AUTH_KEY),
-  isAuthenticated: () => !!localStorage.getItem(AUTH_KEY),
+  logout: () => localStorage.removeItem(LS_KEYS.AUTH),
+  isAuthenticated: () => !!localStorage.getItem(LS_KEYS.AUTH),
 };
 
-export const initializeFirebaseData = async () => {
-  if (!firebaseEnabled) return;
+export const initializeDataStore = async () => {
+  if (!redisEnabled) return;
   await Promise.all([
     dataStore.initGallery(),
     dataStore.initServices(),
